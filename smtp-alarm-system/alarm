@@ -1,0 +1,84 @@
+import java.io.*;
+import java.net.Socket;
+import java.util.Scanner;
+
+public class AlarmEmailSender {
+
+    private static final String SMTP_SERVER = "localhost";
+    private static final int SMTP_PORT = 25;
+    private static final String FROM_EMAIL = "alarm@example.com";
+    private static final String TO_EMAIL = "user@example.com";
+
+    public static void main(String[] args) {
+        Scanner scanner = new Scanner(System.in);
+        System.out.println("Alarm system started. Press 'm' for movement, 'd' for door, or 'q' to quit.");
+
+        while (true) {
+            System.out.print("> ");
+            String input = scanner.nextLine().trim().toLowerCase();
+
+            if (input.equals("q")) {
+                break;
+            } else if (input.equals("m")) {
+                sendEmail("Movement detected in the house.");
+            } else if (input.equals("d")) {
+                sendEmail("Door opened in the house.");
+            } else {
+                System.out.println("Unknown command. Use 'm', 'd', or 'q'.");
+            }
+        }
+        scanner.close();
+        System.out.println("Alarm system stopped.");
+    }
+
+    private static void sendEmail(String message) {
+        try (Socket socket = new Socket(SMTP_SERVER, SMTP_PORT);
+             BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+             BufferedWriter out = new BufferedWriter(new OutputStreamWriter(socket.getOutputStream()))) {
+
+            // Check server connection
+            String response = in.readLine();
+            if (!response.startsWith("220")) {
+                System.err.println("SMTP connection error: " + response);
+                return;
+            }
+
+            // Send SMTP commands
+            sendCommand(out, in, "HELO localhost", 250);
+            sendCommand(out, in, "MAIL FROM: <" + FROM_EMAIL + ">", 250);
+            sendCommand(out, in, "RCPT TO: <" + TO_EMAIL + ">", 250);
+            sendCommand(out, in, "DATA", 354);
+
+            // Send email headers and body
+            out.write("From: " + FROM_EMAIL + "\r\n");
+            out.write("To: " + TO_EMAIL + "\r\n");
+            out.write("Subject: Alarm Notification\r\n");
+            out.write("\r\n"); // End of headers
+            out.write(message + "\r\n");
+            out.write(".\r\n");
+            out.flush();
+
+            // Check response after DATA
+            response = in.readLine();
+            if (!response.startsWith("250")) {
+                System.err.println("Failed to send email: " + response);
+                return;
+            }
+
+            sendCommand(out, in, "QUIT", 221);
+            System.out.println("Email sent successfully.");
+
+        } catch (IOException e) {
+            System.err.println("Error sending email: " + e.getMessage());
+        }
+    }
+
+    private static void sendCommand(BufferedWriter out, BufferedReader in, String command, int expectedCode) throws IOException {
+        out.write(command + "\r\n");
+        out.flush();
+        String response = in.readLine();
+        if (response == null || !response.startsWith(String.valueOf(expectedCode))) {
+            throw new IOException("Command '" + command + "' failed. Response: " + response);
+        }
+    }
+}
